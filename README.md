@@ -9,13 +9,18 @@ TV at build time and never committed (`.gitignore` blocks it).
 
 ## Status
 
+Recon on Twitch for Android TV **13.0.0.3** showed the app is a thin wrapper around Twitch's TV web
+app, which it ships in `assets/laserarray/`. So the TV build doesn't touch Twitch's code: it adds
+`web/inject.js` as `tvemotes.js` and one `<script>` tag to that `index.html`, then re-signs the app.
+The script reads the channel id from chat's own connection, loads 7TV, BTTV and FFZ emotes, and
+swaps emote words in new text for images.
+
 | Part | State |
 |---|---|
-| Emote engine (`mod/`): loads BTTV, FFZ, 7TV global + channel emotes, priority 7TV > BTTV > FFZ, splits chat text, maps ids to CDN URLs | done, offline tests pass (`scripts/test-mod.sh`) |
-| Build pipeline: pull APK from TV, merge splits, decode, apply patches, add mod dex, sign | done, not yet run against the TV APK |
-| Recon script that finds the TV app's chat code | done, not yet run |
-| Version-specific hooks in `patches/<version>/` | **waiting on the APK from the TV** |
-| Web fallback (`web/inject.js`) if the TV app's chat is a WebView | written, unused until recon says so |
+| Web emote script (`web/inject.js`) | done, tested in a simulated page with sample data |
+| `index.html` patcher (`tools/WebPatch.java`), also widens a Content-Security-Policy if present | done, tested on sample pages |
+| Build for 13.0.0.3 (`patches/13.0.0.3/config.sh`) | written, first real run pending |
+| Native emote engine (`mod/`) and smali patch path | kept for a future version that renders chat natively |
 
 ## Build (on the machine that can reach the TV over adb)
 

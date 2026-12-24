@@ -30,10 +30,12 @@ Every one of those class names is from the phone code base; the TV app has to be
 5. Make the changes in `work/src` (created by `build.sh`), then save them:
    `cd work/src && git diff base -- smali* > ../../patches/<version>/emotes.patch`
 
-## Case B: chat is a web page in a WebView
+## Case B: chat is a web page in a WebView (Twitch TV 13.x)
 
-Patch the WebViewClient's `onPageFinished` to run `web/inject.js` with `evaluateJavascript`
-(copy the file into `assets/` in the patch). The script needs no knowledge of Twitch's markup.
+If the page is bundled in `assets/`, add a `patches/<version>/config.sh` with `VARIANT=web` and
+`WEB_INDEX=<path to its index.html>`; `build.sh` does the rest. If the page is loaded from a remote
+URL instead, patch the WebViewClient's `onPageFinished` to run `web/inject.js` with `evaluateJavascript`.
+The script needs no knowledge of Twitch's markup.
 
 ## Case C: React Native
 

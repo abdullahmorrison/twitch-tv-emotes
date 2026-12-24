@@ -3,7 +3,7 @@
 # Run this on the machine that builds (the home server that can reach the TV over adb).
 source "$(dirname "$0")/common.sh"
 mkdir -p "$TOOLS"
-need java; need curl; need git; need zip
+need java; need curl; need git; need zip; need unzip
 [ -f "$TOOLS/apktool.jar" ] || curl -fL -o "$TOOLS/apktool.jar" \
   "https://github.com/iBotPeaches/Apktool/releases/download/v$APKTOOL_VER/apktool_$APKTOOL_VER.jar"
 [ -f "$TOOLS/APKEditor.jar" ] || curl -fL -o "$TOOLS/APKEditor.jar" \

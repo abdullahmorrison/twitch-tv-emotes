@@ -1,7 +1,8 @@
 /*
  * twitch-tv-emotes: web variant.
- * Used only if recon shows the Twitch TV app renders chat in a WebView (a web page) instead of native
- * Android views. A patched WebViewClient.onPageFinished runs this file with evaluateJavascript.
+ * The Twitch Android TV app (13.x) is a wrapper around Twitch's TV web app, which it ships in assets/.
+ * scripts/build.sh copies this file next to that index.html as tvemotes.js and loads it before the
+ * app's own scripts, so it can watch the chat connection from the start.
  *
  * It does not depend on Twitch's CSS class names: it watches the page for new text and swaps words
  * that are BTTV/FFZ/7TV emote codes for images. The channel id is read from Twitch's own requests.
@@ -34,16 +35,38 @@
   }
   const find = (w) => S.channel.get(w) || S.global.get(w);
 
-  // learn the channel id from Twitch's GQL traffic (channel/user ids appear as "channelID"/"id")
+  // Learn which channel is open. Chat's IRC WebSocket carries the channel's numeric id as "room-id"
+  // on every message, which is the reliable source; GQL responses are only a fallback until chat connects.
+  let fromIrc = false;
+  const OrigWS = window.WebSocket;
+  if (OrigWS) {
+    const WrappedWS = function (url, protocols) {
+      const ws = protocols === undefined ? new OrigWS(url) : new OrigWS(url, protocols);
+      try {
+        if (String(url).indexOf('chat.twitch.tv') !== -1) {
+          ws.addEventListener('message', (ev) => {
+            if (typeof ev.data !== 'string') return;
+            const m = ev.data.match(/(?:^|;)room-id=(\d+)/);
+            if (m) { fromIrc = true; loadChannel(m[1]); }
+          });
+        }
+      } catch (_) {}
+      return ws;
+    };
+    WrappedWS.prototype = OrigWS.prototype;
+    ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach((k) => { WrappedWS[k] = OrigWS[k]; });
+    window.WebSocket = WrappedWS;
+  }
+
   const origFetch = window.fetch;
-  window.fetch = function (input, init) {
+  if (origFetch) window.fetch = function (input, init) {
     const p = origFetch.apply(this, arguments);
     try {
       const url = typeof input === 'string' ? input : input && input.url;
-      if (url && url.indexOf('gql.twitch.tv') !== -1) {
+      if (!fromIrc && url && url.indexOf('gql.twitch.tv') !== -1) {
         p.then((r) => r.clone().text()).then((t) => {
           const m = t.match(/"(?:channelID|broadcasterID)"\s*:\s*"(\d+)"/);
-          if (m) loadChannel(m[1]);
+          if (m && !fromIrc) loadChannel(m[1]);
         }).catch(() => {});
       }
     } catch (_) {}
