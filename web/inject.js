@@ -1,13 +1,15 @@
 /*
  * twitch-tv-emotes: web variant.
- * The Twitch Android TV app (13.x) is a wrapper around Twitch's TV web app, which it ships in assets/.
- * scripts/build.sh copies this file next to that index.html as tvemotes.js and loads it before the
- * app's own scripts, so it can watch the chat connection from the start.
+ * The Twitch Android TV app (13.x) is a wrapper around Twitch's TV web app, loaded from Twitch's servers.
+ * The build ships this file as assets/tvemotes/tvemotes.js and mod/.../api/Web.java registers it as a
+ * WebView "document start" script, so it runs before Twitch's own scripts and can watch chat connect.
  *
  * It does not depend on Twitch's CSS class names: it watches the page for new text and swaps words
  * that are BTTV/FFZ/7TV emote codes for images. The channel id is read from Twitch's own requests.
  */
 (function () {
+  // runs on every page the app's WebView opens; only act on Twitch's own pages
+  if (location.protocol !== 'https:' || !/(^|\.)twitch\.tv$/.test(location.hostname)) return;
   if (window.__tvEmotes) return;
   const S = (window.__tvEmotes = { global: new Map(), channel: new Map(), channelId: null });
   const BTTV = 'https://api.betterttv.net/3/cached', STV = 'https://7tv.io/v3';
@@ -97,7 +99,7 @@
     nodes.forEach(swap);
   }
   new MutationObserver((ms) => { for (const m of ms) m.addedNodes.forEach(walk); })
-    .observe(document.documentElement, { childList: true, subtree: true });
+    .observe(document, { childList: true, subtree: true }); // document, not <html>: this can run before <html> exists
 
   loadGlobal();
 })();
