@@ -41,6 +41,10 @@ public final class Web {
             if (attached.put(wv, Boolean.TRUE) != null) return;
             String js = script(wv.getContext());
             if (js == null) return;
+            if (debugBuild(wv.getContext())) {
+                WebView.setWebContentsDebuggingEnabled(true);
+                log("debug build: WebView debugging on (adb only)");
+            }
             if (addDocumentStartScript(wv, js)) {
                 log("document-start script added");
             } else {
@@ -93,7 +97,13 @@ public final class Web {
         return script;
     }
 
+    /** Builds made with TVE_DEBUG=1 carry assets/tvemotes/debug, which turns on WebView debugging. */
+    private static boolean debugBuild(Context ctx) {
+        try (InputStream in = ctx.getAssets().open("tvemotes/debug")) { return true; } catch (Throwable t) { return false; }
+    }
+
+    // warn level: TV builds of Android often drop info-level lines from logcat
     private static void log(String m) {
-        try { android.util.Log.i("TVEmotes", m); } catch (Throwable ignored) { }
+        try { android.util.Log.w("TVEmotes", m); } catch (Throwable ignored) { }
     }
 }

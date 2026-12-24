@@ -27,7 +27,8 @@ emote words in new text for images.
 | Web emote script (`web/inject.js`) | done, tested in a simulated page with sample data |
 | WebView hook (`tools/SmaliHook.java`, `mod/.../api/Web.java`) | done, tested on sample smali; compiles |
 | No-install test in the official app (`scripts/devtools-probe.sh`) | written; works only if the app allows WebView debugging |
-| Build for 13.0.0.3 (`patches/13.0.0.3/config.sh`, `VARIANT=hook`) | written, first real run pending |
+| Build for 13.0.0.3 (`patches/13.0.0.3/config.sh`, `VARIANT=hook`) | built and installed on a TCL Google TV Dec 24 2026; emotes showed in chat after a delay |
+| Emote list cache + re-scan of messages already on screen | added after the first install, to cut the start-up delay |
 | Native emote engine (`mod/` minus `api/Web.java`) and smali patch path | kept for a version that renders chat natively |
 
 ## Build (on the machine that can reach the TV over adb)
@@ -38,6 +39,8 @@ scripts/pull-apk.sh <tv-ip>:5555  # copies the installed Twitch TV app into work
 scripts/recon.sh                  # writes work/recon.md: framework + chat classes
 scripts/devtools-probe.sh <tv-ip>:5555 --inject   # optional: test in the official app, nothing installed
 scripts/build.sh                  # -> dist/twitch-tv-emotes-<version>.apk
+                                  #    TVE_DEBUG=1 scripts/build.sh also turns on WebView debugging (adb only),
+                                  #    so scripts/devtools-probe.sh <tv> --status can show what the script sees
 scripts/install.sh <tv-ip>:5555 --replace-official
 ```
 
@@ -45,6 +48,12 @@ The patched app is signed with your own key, so Android won't install it over th
 `install.sh` uninstalls the official app first (you sign in to Twitch again once). Keep
 `~/.config/twitch-tv-emotes/release.jks` and the `keypass` file next to it (random password, both
 readable only by you); future updates must be signed with the same key.
+
+## Checking it on the TV
+
+`adb logcat -s TVEmotes:W` shows whether the hook used the document-start path or the delayed fallback.
+With a debug build, `scripts/devtools-probe.sh <tv-ip>:5555 --status` reports the channel id, how many
+emotes loaded and how many emote images are on screen.
 
 ## Updating when Twitch updates
 

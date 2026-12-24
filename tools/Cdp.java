@@ -18,8 +18,15 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   java tools/Cdp.java <ws-debugger-url> eval "<js expression>"
  *   java tools/Cdp.java <ws-debugger-url> inject <script.js> <seconds-to-wait>
  *      (adds the script to run before page scripts, reloads the page, waits, prints a status report)
+ *   java tools/Cdp.java <ws-debugger-url> status
+ *      (prints the status report only, e.g. for a debug build that already carries the script)
  */
 public class Cdp {
+    static final String REPORT = "JSON.stringify({href: location.href, loaded: !!window.__tvEmotes,"
+            + " channelId: window.__tvEmotes && window.__tvEmotes.channelId,"
+            + " globalEmotes: window.__tvEmotes && window.__tvEmotes.global.size,"
+            + " channelEmotes: window.__tvEmotes && window.__tvEmotes.channel.size,"
+            + " emoteImagesOnScreen: document.querySelectorAll('img[src*=\\\"betterttv\\\"],img[src*=\\\"7tv.app\\\"],img[src*=\\\"frankerfacez\\\"]').length})";
     static final AtomicInteger ids = new AtomicInteger(1);
     static final ConcurrentHashMap<Integer, CompletableFuture<String>> pending = new ConcurrentHashMap<>();
 
@@ -41,6 +48,8 @@ public class Cdp {
 
         if (a[1].equals("eval")) {
             System.out.println(call(ws, "Runtime.evaluate", "{\"expression\":" + q(a[2]) + ",\"returnByValue\":true,\"awaitPromise\":true}"));
+        } else if (a[1].equals("status")) {
+            System.out.println("status: " + call(ws, "Runtime.evaluate", "{\"expression\":" + q(REPORT) + ",\"returnByValue\":true}"));
         } else if (a[1].equals("inject")) {
             String js = new String(Files.readAllBytes(Paths.get(a[2])), StandardCharsets.UTF_8);
             System.out.println("page: " + call(ws, "Runtime.evaluate", "{\"expression\":\"location.href\",\"returnByValue\":true}"));
@@ -50,12 +59,7 @@ public class Cdp {
             int wait = Integer.parseInt(a[3]);
             System.out.println("reloaded; waiting " + wait + "s (open a channel with chat on the TV now if it isn't already)");
             Thread.sleep(wait * 1000L);
-            String report = "JSON.stringify({href: location.href, loaded: !!window.__tvEmotes,"
-                    + " channelId: window.__tvEmotes && window.__tvEmotes.channelId,"
-                    + " globalEmotes: window.__tvEmotes && window.__tvEmotes.global.size,"
-                    + " channelEmotes: window.__tvEmotes && window.__tvEmotes.channel.size,"
-                    + " emoteImagesOnScreen: document.querySelectorAll('img[src*=\"betterttv\"],img[src*=\"7tv.app\"],img[src*=\"frankerfacez\"]').length})";
-            System.out.println("status: " + call(ws, "Runtime.evaluate", "{\"expression\":" + q(report) + ",\"returnByValue\":true}"));
+            System.out.println("status: " + call(ws, "Runtime.evaluate", "{\"expression\":" + q(REPORT) + ",\"returnByValue\":true}"));
         }
         ws.sendClose(WebSocket.NORMAL_CLOSURE, "").get(5, TimeUnit.SECONDS);
         System.exit(0);

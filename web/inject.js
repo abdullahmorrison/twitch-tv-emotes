@@ -24,16 +24,32 @@
   });
   // lower priority first, so 7TV wins (same order as the native mod)
   function fill(map, lists) { map.clear(); for (const l of lists) for (const [c, u] of l) if (u) map.set(c, u); }
+  const log = (...a) => { try { console.warn('[TVEmotes]', ...a); } catch (_) {} };
+
+  // Emote lists are cached so they show right away on the next launch, then refreshed in the background.
+  const cache = {
+    get(k) { try { const v = JSON.parse(localStorage.getItem('tve:' + k)); return v && Date.now() - v.t < 7 * 864e5 ? v.d : null; } catch (_) { return null; } },
+    put(k, d) { try { localStorage.setItem('tve:' + k, JSON.stringify({ t: Date.now(), d })); } catch (_) {} },
+  };
+  function apply(map, entries) { map.clear(); for (const [c, u] of entries) map.set(c, u); rescan(); }
 
   async function loadGlobal() {
+    const hit = cache.get('g'); if (hit) apply(S.global, hit);
     const [b, f, s] = await Promise.all([j(`${BTTV}/emotes/global`), j(`${BTTV}/frankerfacez/emotes/global`), j(`${STV}/emote-sets/global`)]);
+    if (!b && !f && !s) return;
     fill(S.global, [ffz(f), bttv(b), stv(s)]);
+    cache.put('g', [...S.global]); rescan();
+    log('global emotes', S.global.size);
   }
   async function loadChannel(id) {
     if (!id || id === S.channelId) return;
     S.channelId = id;
+    const hit = cache.get('c' + id); if (hit) apply(S.channel, hit); else S.channel.clear();
     const [b, f, s] = await Promise.all([j(`${BTTV}/users/twitch/${id}`), j(`${BTTV}/frankerfacez/users/twitch/${id}`), j(`${STV}/users/twitch/${id}`)]);
+    if (id !== S.channelId || (!b && !f && !s)) return;
     fill(S.channel, [ffz(f), bttv(b && [...(b.channelEmotes || []), ...(b.sharedEmotes || [])]), stv(s && s.emote_set)]);
+    cache.put('c' + id, [...S.channel]); rescan();
+    log('channel', id, 'emotes', S.channel.size);
   }
   const find = (w) => S.channel.get(w) || S.global.get(w);
 
@@ -49,7 +65,7 @@
           ws.addEventListener('message', (ev) => {
             if (typeof ev.data !== 'string') return;
             const m = ev.data.match(/(?:^|;)room-id=(\d+)/);
-            if (m) { fromIrc = true; loadChannel(m[1]); }
+            if (m) { if (!fromIrc) log('channel from chat', m[1]); fromIrc = true; loadChannel(m[1]); }
           });
         }
       } catch (_) {}
@@ -98,8 +114,15 @@
     const nodes = []; let n; while ((n = it.nextNode())) nodes.push(n);
     nodes.forEach(swap);
   }
+  // after emotes (re)load, convert messages that arrived before they were ready
+  let rescanQueued = false;
+  function rescan() {
+    if (rescanQueued) return; rescanQueued = true;
+    setTimeout(() => { rescanQueued = false; if (document.body) walk(document.body); }, 50);
+  }
   new MutationObserver((ms) => { for (const m of ms) m.addedNodes.forEach(walk); })
     .observe(document, { childList: true, subtree: true }); // document, not <html>: this can run before <html> exists
 
+  log('script started on', location.host);
   loadGlobal();
 })();

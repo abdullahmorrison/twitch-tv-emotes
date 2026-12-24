@@ -90,6 +90,11 @@ if [ "$VARIANT" = hook ]; then
   java "$ROOT/tools/SmaliHook.java" "$WORK/src"
   mkdir -p "$WORK/src/assets/tvemotes"
   cp "$ROOT/web/inject.js" "$WORK/src/assets/tvemotes/tvemotes.js"
+  rm -f "$WORK/src/assets/tvemotes/debug"
+  if [ "${TVE_DEBUG:-0}" = 1 ]; then
+    echo on > "$WORK/src/assets/tvemotes/debug"
+    echo "   debug build: WebView debugging will be on (reachable over adb only)"
+  fi
   build_mod_dex
   echo "== rebuild"
   apktool b -o "$WORK/unsigned.apk" "$WORK/src" >/dev/null

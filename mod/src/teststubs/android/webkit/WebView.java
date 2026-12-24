@@ -1,1 +1,1 @@
-package android.webkit; public class WebView extends android.view.View { public static ClassLoader getWebViewClassLoader(){return null;} public void evaluateJavascript(String s, ValueCallback<String> c){} }
+package android.webkit; public class WebView extends android.view.View { public static ClassLoader getWebViewClassLoader(){return null;} public static void setWebContentsDebuggingEnabled(boolean b){} public void evaluateJavascript(String s, ValueCallback<String> c){} }
