@@ -1,0 +1,12 @@
+# Twitch's own app and anything decoded from it must never be committed
+work/
+dist/
+*.apk
+*.apks
+*.apkm
+*.xapk
+*.dex
+*.jks
+*.keystore
+.cache/
+build/
