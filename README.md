@@ -29,6 +29,7 @@ emote words in new text for images.
 | No-install test in the official app (`scripts/devtools-probe.sh`) | written; works only if the app allows WebView debugging |
 | Build for 13.0.0.3 (`patches/13.0.0.3/config.sh`, `VARIANT=hook`) | built and installed on a TCL Google TV Dec 24 2026; emotes showed in chat after a delay |
 | Emote list cache + re-scan of messages already on screen | added after the first install, to cut the start-up delay |
+| Lower stream delay (`web/lowlatency.js`): asks for Twitch's low-latency stream (`fast_bread=true`), turns on the web player's low-latency setting, and speeds a live `<video>` up by up to 8% (or jumps ahead) when it drifts behind | written Dec 28 2026, tested in a simulated page; not yet on the TV |
 | Native emote engine (`mod/` minus `api/Web.java`) and smali patch path | kept for a version that renders chat natively |
 
 ## Build (on the machine that can reach the TV over adb)
@@ -54,6 +55,13 @@ readable only by you); future updates must be signed with the same key.
 `adb logcat -s TVEmotes:W` shows whether the hook used the document-start path or the delayed fallback.
 With a debug build, `scripts/devtools-probe.sh <tv-ip>:5555 --status` reports the channel id, how many
 emotes loaded and how many emote images are on screen.
+
+## Stream delay
+
+`scripts/latency-recon.sh` (reads the decoded app, no TV needed) shows whether video plays in the web
+page or in a native player. With a debug build installed, `scripts/devtools-probe.sh <tv> --latency`
+shows the page's videos, how far behind live they are and whether the low-latency stream was requested.
+If the video turns out to play in a native player, the fix moves to that player's settings instead.
 
 ## Updating when Twitch updates
 

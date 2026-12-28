@@ -18,6 +18,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   java tools/Cdp.java <ws-debugger-url> eval "<js expression>"
  *   java tools/Cdp.java <ws-debugger-url> inject <script.js> <seconds-to-wait>
  *      (adds the script to run before page scripts, reloads the page, waits, prints a status report)
+ *   java tools/Cdp.java <ws-debugger-url> latency
+ *      (how the page plays video and how far behind live it is)
  *   java tools/Cdp.java <ws-debugger-url> status
  *      (prints the status report only, e.g. for a debug build that already carries the script)
  */
@@ -27,6 +29,18 @@ public class Cdp {
             + " globalEmotes: window.__tvEmotes && window.__tvEmotes.global.size,"
             + " channelEmotes: window.__tvEmotes && window.__tvEmotes.channel.size,"
             + " emoteImagesOnScreen: document.querySelectorAll('img[src*=\\\"betterttv\\\"],img[src*=\\\"7tv.app\\\"],img[src*=\\\"frankerfacez\\\"]').length})";
+    static final String LATENCY = "JSON.stringify({href: location.href, fix: window.__tveLatency || null,"
+            + " videos: Array.from(document.querySelectorAll('video')).map(v => ({src: String(v.currentSrc || v.src).slice(0, 40),"
+            + "   paused: v.paused, readyState: v.readyState, duration: String(v.duration), t: v.currentTime,"
+            + "   bufferedEnd: v.buffered && v.buffered.length ? v.buffered.end(v.buffered.length - 1) : null,"
+            + "   rate: v.playbackRate, w: v.videoWidth, h: v.videoHeight})),"
+            + " iframes: document.querySelectorAll('iframe').length,"
+            + " pageGlobals: (() => { const f = document.createElement('iframe'); document.documentElement.appendChild(f);"
+            + "   const base = new Set(Object.getOwnPropertyNames(f.contentWindow)); f.remove();"
+            + "   return Object.getOwnPropertyNames(window).filter(k => !base.has(k) && !k.startsWith('__') && !k.startsWith('webpack')).slice(0, 40); })(),"
+            + " lowLatencySetting: localStorage.getItem('lowLatencyModeEnabled'),"
+            + " streamRequests: performance.getEntriesByType('resource').filter(e => /usher|ttvnw|video-weaver/.test(e.name)).slice(-5)"
+            + "   .map(e => e.name.replace(/(sig|token|play_session_id|p)=[^&]*/g, '$1=x').slice(0, 220))})";
     static final AtomicInteger ids = new AtomicInteger(1);
     static final ConcurrentHashMap<Integer, CompletableFuture<String>> pending = new ConcurrentHashMap<>();
 
@@ -48,6 +62,8 @@ public class Cdp {
 
         if (a[1].equals("eval")) {
             System.out.println(call(ws, "Runtime.evaluate", "{\"expression\":" + q(a[2]) + ",\"returnByValue\":true,\"awaitPromise\":true}"));
+        } else if (a[1].equals("latency")) {
+            System.out.println("latency: " + call(ws, "Runtime.evaluate", "{\"expression\":" + q(LATENCY) + ",\"returnByValue\":true}"));
         } else if (a[1].equals("status")) {
             System.out.println("status: " + call(ws, "Runtime.evaluate", "{\"expression\":" + q(REPORT) + ",\"returnByValue\":true}"));
         } else if (a[1].equals("inject")) {

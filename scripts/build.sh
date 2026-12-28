@@ -89,7 +89,8 @@ if [ "$VARIANT" = hook ]; then
   echo "== hook loadUrl calls"
   java "$ROOT/tools/SmaliHook.java" "$WORK/src"
   mkdir -p "$WORK/src/assets/tvemotes"
-  cp "$ROOT/web/inject.js" "$WORK/src/assets/tvemotes/tvemotes.js"
+  cat "$ROOT/web/inject.js" "$ROOT/web/lowlatency.js" > "$WORK/src/assets/tvemotes/tvemotes.js"
+  echo "   script: emotes + lower stream delay"
   rm -f "$WORK/src/assets/tvemotes/debug"
   if [ "${TVE_DEBUG:-0}" = 1 ]; then
     echo on > "$WORK/src/assets/tvemotes/debug"
