@@ -9,6 +9,8 @@
  *    under a JSON key with "follow" in it, or comes from an operation whose name has "Follow" in it
  *    (or PersonalSections). The TV app often sends no operationName, so the name is also read from the
  *    query text, and the JSON keys are the main signal.
+ *    Lists of live streams anywhere else (the Home tab's rows) are sorted the same way, except in search
+ *    results. A list with none of your watched channels is left exactly as Twitch sent it.
  *
  * window.__tveWatch holds what it saw, for scripts/devtools-probe.sh --watch.
  */
@@ -60,20 +62,30 @@
     const l = c && typeof c.login === 'string' ? c.login : null;
     return l ? l.toLowerCase() : null;
   }
+  function isLiveItem(el) {
+    if (!el || typeof el !== 'object') return false;
+    const n = el.node || el;
+    return !!(n.stream || n.__typename === 'Stream' || 'viewersCount' in n || (n.broadcaster && n.broadcaster.login));
+  }
   function sortLists(obj, depth, followCtx, path, op) {
     if (!obj || typeof obj !== 'object' || depth > 14) return;
     if (Array.isArray(obj)) {
       if (obj.length >= 2) {
         const logins = obj.map(loginOf);
         if (logins.filter(Boolean).length >= Math.ceil(obj.length * 0.8)) {
-          if (W.lists.length < 12) W.lists.push({ op, path: path.join('.'), n: obj.length, follow: followCtx, first: logins.slice(0, 3) });
-          if (!followCtx) return;
+          const live = obj.filter(isLiveItem).length >= Math.ceil(obj.length * 0.8);
+          const search = /search/i.test(op) || path.some((k) => /search/i.test(k));
+          const sortIt = followCtx || (live && !search);
+          if (W.lists.length < 16) W.lists.push({ op, path: path.join('.'), n: obj.length, follow: followCtx, live, sorted: false, first: logins.slice(0, 3) });
+          if (!sortIt) return;
           const d = load(), now = Date.now();
           const keyed = obj.map((el, i) => ({ el, i, sc: score(d[logins[i]], now) }));
           if (keyed.some((k) => k.sc > 0)) {
             keyed.sort((a, b) => (b.sc - a.sc) || (a.i - b.i));
             for (let i = 0; i < obj.length; i++) obj[i] = keyed[i].el;
             W.sortedLists++;
+            const last = W.lists[W.lists.length - 1];
+            if (last && last.path === path.join('.')) last.sorted = true;
           }
           return;
         }
