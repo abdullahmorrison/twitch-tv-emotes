@@ -20,7 +20,7 @@
   if (window.__tveLatency) return;
   const L = (window.__tveLatency = {
     usherSeen: 0, usherPatched: 0, usherParams: null, via: {},
-    videos: 0, live: 0, lag: null, rate: 1, target: 2.5, seeks: 0, stalls: 0,
+    videos: 0, live: 0, lag: null, rate: 1, target: 4, seeks: 0, stalls: 0,
     playlists: 0, prefetchAdded: 0, edgeTime: null, estDelay: null,
   });
   const log = (...a) => { try { console.warn('[TVEmotes latency]', ...a); } catch (_) {} };
@@ -55,14 +55,25 @@
 
   const origFetch = window.fetch;
   if (origFetch) window.fetch = function (input, init) {
+    let url = null;
     try {
       if (typeof input === 'string') input = patchUrl(input, 'fetch');
       else if (input && input.url && USHER.test(input.url)) {
         const nu = patchUrl(input.url, 'fetch');
         if (nu !== input.url) input = new Request(nu, input);
       }
+      url = typeof input === 'string' ? input : input && input.url;
     } catch (_) {}
-    return origFetch.call(this, input, init);
+    const p = origFetch.call(this, input, init);
+    try {
+      if (url && MEDIA_PLAYLIST.test(url)) {
+        return p.then((res) => res.clone().text().then((t) => {
+          const out = rewritePlaylist(t);
+          return out === t ? res : new Response(out, { status: res.status, statusText: res.statusText, headers: res.headers });
+        }).catch(() => res));
+      }
+    } catch (_) {}
+    return p;
   };
   const origOpen = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function (m, u) {
@@ -75,12 +86,13 @@
   };
 
   // ---- 3. use Twitch's prefetch segments --------------------------------------
-  // Media playlists come from video-weaver hosts. A playlist ends with up to two lines like
+  // Media playlists come from *.playlist.ttvnw.net (older: video-weaver.*.hls.ttvnw.net). A playlist ends with up to two lines like
   //   #EXT-X-TWITCH-PREFETCH:https://.../segment.ts
   // for segments still being made; Twitch streams them as they are encoded.
-  const MEDIA_PLAYLIST = /\.hls\.ttvnw\.net\/v1\/playlist\/[^?]*\.m3u8/;
+  const MEDIA_PLAYLIST = /\.ttvnw\.net\/v1\/playlist\/[^?#]*\.m3u8/;
   function rewritePlaylist(text) {
     if (typeof text !== 'string' || text.indexOf('#EXTM3U') !== 0) return text;
+    L.prefetchSeen = (L.prefetchSeen || 0) + (text.indexOf('#EXT-X-TWITCH-PREFETCH') !== -1 ? 1 : 0);
     L.playlists++;
     const lines = text.split('\n');
     let lastDur = '2.000', pdt = null, pdtDur = 0, added = 0;
@@ -131,7 +143,9 @@
   try { localStorage.setItem('lowLatencyModeEnabled', 'true'); } catch (_) {}
 
   // ---- 4. stay near the live edge ------------------------------------------
-  const MAX_TARGET = 8, MIN_TARGET = 2;
+  // a thin cushion only works when prefetch segments arrive; otherwise keep 4 s so playback doesn't stall
+  const MAX_TARGET = 8;
+  const minTarget = () => (L.prefetchAdded > 0 ? 2.5 : 4);
   let lastStall = 0;
   document.addEventListener('waiting', (e) => {
     if (!(e.target instanceof HTMLVideoElement)) return;
@@ -144,7 +158,8 @@
     try {
       const vids = document.querySelectorAll('video');
       L.videos = vids.length; L.live = 0;
-      if (lastStall && Date.now() - lastStall > 5 * 60e3 && L.target > MIN_TARGET) { L.target -= 0.5; lastStall = Date.now(); }
+      if (L.target < minTarget()) L.target = minTarget();
+      if (lastStall && Date.now() - lastStall > 5 * 60e3 && L.target > minTarget()) { L.target -= 0.5; lastStall = Date.now(); }
       for (const v of vids) {
         if (v.paused || v.readyState < 3 || !v.buffered || !v.buffered.length) continue;
         const end = v.buffered.end(v.buffered.length - 1);

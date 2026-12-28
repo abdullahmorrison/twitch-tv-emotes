@@ -4,16 +4,18 @@
  *
  * 1. Watch time: every 10 seconds that a live video is playing, the open channel gets 10 seconds.
  *    Kept on the TV only (localStorage "tve:watch"), with a 30-day half-life so recent habits count most.
- * 2. Ordering: Twitch's TV web app loads the followed live channels from Twitch's GraphQL API. In
- *    responses whose operation name has "Follow" in it (or PersonalSections), any list of channels is
- *    re-sorted: most-watched first, then everyone else in Twitch's own order.
+ * 2. Ordering: Twitch's TV web app loads the followed live channels from Twitch's GraphQL API. A list
+ *    of channels is re-sorted (most-watched first, then everyone else in Twitch's own order) when it sits
+ *    under a JSON key with "follow" in it, or comes from an operation whose name has "Follow" in it
+ *    (or PersonalSections). The TV app often sends no operationName, so the name is also read from the
+ *    query text, and the JSON keys are the main signal.
  *
  * window.__tveWatch holds what it saw, for scripts/devtools-probe.sh --watch.
  */
 (function () {
   if (location.protocol !== 'https:' || !/(^|\.)twitch\.tv$/.test(location.hostname)) return;
   if (window.__tveWatch) return;
-  const W = (window.__tveWatch = { current: null, ops: {}, sortedLists: 0, top: [] });
+  const W = (window.__tveWatch = { current: null, ops: {}, sortedLists: 0, top: [], lists: [] });
   const log = (...a) => { try { console.warn('[TVEmotes watch]', ...a); } catch (_) {} };
   const KEY = 'tve:watch', HALF_LIFE = 30 * 864e5, TICK = 10;
   const SORT_OPS = /follow|personalsection/i;
@@ -58,12 +60,14 @@
     const l = c && typeof c.login === 'string' ? c.login : null;
     return l ? l.toLowerCase() : null;
   }
-  function sortLists(obj, depth) {
-    if (!obj || typeof obj !== 'object' || depth > 12) return;
+  function sortLists(obj, depth, followCtx, path, op) {
+    if (!obj || typeof obj !== 'object' || depth > 14) return;
     if (Array.isArray(obj)) {
       if (obj.length >= 2) {
         const logins = obj.map(loginOf);
         if (logins.filter(Boolean).length >= Math.ceil(obj.length * 0.8)) {
+          if (W.lists.length < 12) W.lists.push({ op, path: path.join('.'), n: obj.length, follow: followCtx, first: logins.slice(0, 3) });
+          if (!followCtx) return;
           const d = load(), now = Date.now();
           const keyed = obj.map((el, i) => ({ el, i, sc: score(d[logins[i]], now) }));
           if (keyed.some((k) => k.sc > 0)) {
@@ -74,28 +78,33 @@
           return;
         }
       }
-      for (const x of obj) sortLists(x, depth + 1);
+      for (const x of obj) sortLists(x, depth + 1, followCtx, path, op);
       return;
     }
-    for (const k of Object.keys(obj)) sortLists(obj[k], depth + 1);
+    for (const k of Object.keys(obj)) sortLists(obj[k], depth + 1, followCtx || /follow/i.test(k), path.concat(k), op);
   }
   function opNames(body) {
     try {
       const b = typeof body === 'string' ? JSON.parse(body) : null;
       if (!b) return [];
-      return (Array.isArray(b) ? b : [b]).map((x) => (x && x.operationName) || '?');
+      return (Array.isArray(b) ? b : [b]).map((x) => {
+        if (!x) return '?';
+        if (x.operationName) return x.operationName;
+        const m = typeof x.query === 'string' && x.query.match(/\b(?:query|mutation)\s+([A-Za-z0-9_]+)/);
+        return m ? m[1] : '?';
+      });
     } catch (_) { return []; }
   }
   // returns new response text, or the same text when nothing changed
   function reorder(text, ops) {
-    if (!ops.length || typeof text !== 'string') return text;
-    ops.forEach((o) => { W.ops[o] = (W.ops[o] || 0) + 1; });
-    if (!ops.some((o) => SORT_OPS.test(o))) return text;
+    if (typeof text !== 'string') return text;
+    (ops.length ? ops : ['?']).forEach((o) => { W.ops[o] = (W.ops[o] || 0) + 1; });
+    if (text.indexOf('login') === -1) return text; // no channel lists in this response
     try {
       const json = JSON.parse(text);
       const parts = Array.isArray(json) ? json : [json];
       const before = W.sortedLists;
-      parts.forEach((p, i) => { if (SORT_OPS.test(ops[i] || ops[0])) sortLists(p, 0); });
+      parts.forEach((p, i) => { const op = ops[i] || ops[0] || '?'; sortLists(p, 0, SORT_OPS.test(op), [], op); });
       return W.sortedLists > before ? JSON.stringify(json) : text;
     } catch (_) { return text; }
   }
@@ -135,7 +144,6 @@
       const url = typeof input === 'string' ? input : input && input.url;
       if (!url || !GQL.test(url)) return p;
       const ops = opNames(init && init.body);
-      if (!ops.some((o) => SORT_OPS.test(o))) { ops.forEach((o) => { W.ops[o] = (W.ops[o] || 0) + 1; }); return p; }
       return p.then((res) => res.clone().text().then((t) => {
         const out = reorder(t, ops);
         return out === t ? res : new Response(out, { status: res.status, statusText: res.statusText, headers: res.headers });
