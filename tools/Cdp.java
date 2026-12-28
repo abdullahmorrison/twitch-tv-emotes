@@ -87,7 +87,7 @@ public class Cdp {
         pending.put(id, f);
         ws.sendText("{\"id\":" + id + ",\"method\":\"" + method + "\",\"params\":" + params + "}", true).get();
         String r = f.get(30, TimeUnit.SECONDS);
-        return r.length() > 600 ? r.substring(0, 600) + "..." : r;
+        return r.length() > 6000 ? r.substring(0, 6000) + "..." : r;
     }
 
     static String q(String s) {

@@ -29,7 +29,7 @@ emote words in new text for images.
 | No-install test in the official app (`scripts/devtools-probe.sh`) | written; works only if the app allows WebView debugging |
 | Build for 13.0.0.3 (`patches/13.0.0.3/config.sh`, `VARIANT=hook`) | built and installed on a TCL Google TV Dec 24 2026; emotes showed in chat after a delay |
 | Emote list cache + re-scan of messages already on screen | added after the first install, to cut the start-up delay |
-| Lower stream delay (`web/lowlatency.js`): asks for Twitch's low-latency stream (`fast_bread=true`), turns on the web player's low-latency setting, and speeds a live `<video>` up by up to 8% (or jumps ahead) when it drifts behind | written Dec 28 2026, tested in a simulated page; not yet on the TV |
+| Lower stream delay (`web/lowlatency.js`): asks for Twitch's low-latency stream (`fast_bread=true`), turns Twitch's prefetch segments into normal segments for the TV's hls.js player, and speeds a live `<video>` up by up to 8% (or jumps ahead) when it drifts behind | first version on the TV Dec 28 2026 (no visible change: player is hls.js, which ignores prefetch segments); prefetch rewrite added after that |
 | Native emote engine (`mod/` minus `api/Web.java`) and smali patch path | kept for a version that renders chat natively |
 
 ## Build (on the machine that can reach the TV over adb)

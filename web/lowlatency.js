@@ -6,7 +6,10 @@
  * edge. This does the same inside the TV app's web page:
  *   1. asks Twitch for the low-latency stream (fast_bread=true on the stream playlist request);
  *   2. turns on the web player's own low-latency setting;
- *   3. if a <video> falls behind the newest video it has downloaded, plays slightly faster (up to 8%)
+ *   3. lets the player use Twitch's "prefetch" segments. The TV app plays with hls.js, which ignores
+ *      Twitch's #EXT-X-TWITCH-PREFETCH lines, so it always waits for segments the phone and PC players
+ *      already fetch. Those lines are rewritten into normal segments in each media playlist;
+ *   4. if a <video> falls behind the newest video it has downloaded, plays slightly faster (up to 8%)
  *      until it catches up, or jumps ahead if it is far behind. After a stall it keeps a bigger cushion.
  * Live streams only: videos with a known end (VODs, clips) are never sped up.
  *
@@ -17,7 +20,8 @@
   if (window.__tveLatency) return;
   const L = (window.__tveLatency = {
     usherSeen: 0, usherPatched: 0, usherParams: null, via: {},
-    videos: 0, live: 0, lag: null, rate: 1, target: 3, seeks: 0, stalls: 0,
+    videos: 0, live: 0, lag: null, rate: 1, target: 2.5, seeks: 0, stalls: 0,
+    playlists: 0, prefetchAdded: 0, edgeTime: null, estDelay: null,
   });
   const log = (...a) => { try { console.warn('[TVEmotes latency]', ...a); } catch (_) {} };
   const USHER = /usher\.ttvnw\.net\/api\/(?:v2\/)?channel\/hls\//;
@@ -63,9 +67,49 @@
   const origOpen = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function (m, u) {
     const args = Array.prototype.slice.call(arguments);
-    try { args[1] = patchUrl(String(u), 'xhr'); } catch (_) {}
+    try {
+      args[1] = patchUrl(String(u), 'xhr');
+      if (MEDIA_PLAYLIST.test(String(u))) rewriteResponses(this);
+    } catch (_) {}
     return origOpen.apply(this, args);
   };
+
+  // ---- 3. use Twitch's prefetch segments --------------------------------------
+  // Media playlists come from video-weaver hosts. A playlist ends with up to two lines like
+  //   #EXT-X-TWITCH-PREFETCH:https://.../segment.ts
+  // for segments still being made; Twitch streams them as they are encoded.
+  const MEDIA_PLAYLIST = /\.hls\.ttvnw\.net\/v1\/playlist\/[^?]*\.m3u8/;
+  function rewritePlaylist(text) {
+    if (typeof text !== 'string' || text.indexOf('#EXTM3U') !== 0) return text;
+    L.playlists++;
+    const lines = text.split('\n');
+    let lastDur = '2.000', pdt = null, pdtDur = 0, added = 0;
+    const out = [];
+    for (const raw of lines) {
+      const line = raw.replace(/\r$/, '');
+      if (line.startsWith('#EXTINF:')) { lastDur = line.slice(8).split(',')[0] || lastDur; if (pdt !== null) pdtDur += parseFloat(lastDur) || 0; }
+      if (line.startsWith('#EXT-X-PROGRAM-DATE-TIME:')) { pdt = Date.parse(line.slice(25)); pdtDur = 0; }
+      if (line.startsWith('#EXT-X-TWITCH-PREFETCH:')) {
+        out.push('#EXTINF:' + lastDur + ',live', line.slice(23));
+        added++;
+        continue;
+      }
+      out.push(raw);
+    }
+    if (pdt !== null && !isNaN(pdt)) L.edgeTime = pdt + pdtDur * 1000; // end of the last real segment
+    if (added) { L.prefetchAdded += added; if (L.prefetchAdded === added) log('using prefetch segments'); }
+    return out.join('\n');
+  }
+  function rewriteResponses(xhr) {
+    const proto = XMLHttpRequest.prototype;
+    const rt = Object.getOwnPropertyDescriptor(proto, 'responseText');
+    const r = Object.getOwnPropertyDescriptor(proto, 'response');
+    let cacheIn = null, cacheOut = null;
+    const conv = (v) => { if (v !== cacheIn) { cacheIn = v; cacheOut = rewritePlaylist(v); } return cacheOut; };
+    if (rt && rt.get) Object.defineProperty(xhr, 'responseText', { configurable: true, get() { return conv(rt.get.call(this)); } });
+    if (r && r.get) Object.defineProperty(xhr, 'response', { configurable: true, get() {
+      const v = r.get.call(this); return typeof v === 'string' ? conv(v) : v; } });
+  }
   // Twitch's web player downloads video in a Web Worker; the playlist URL is handed to it in a message.
   if (window.Worker) {
     const origPost = Worker.prototype.postMessage;
@@ -86,8 +130,8 @@
   // ---- 2. the web player's own setting -------------------------------------
   try { localStorage.setItem('lowLatencyModeEnabled', 'true'); } catch (_) {}
 
-  // ---- 3. stay near the live edge ------------------------------------------
-  const MAX_TARGET = 8, MIN_TARGET = 3;
+  // ---- 4. stay near the live edge ------------------------------------------
+  const MAX_TARGET = 8, MIN_TARGET = 2;
   let lastStall = 0;
   document.addEventListener('waiting', (e) => {
     if (!(e.target instanceof HTMLVideoElement)) return;
@@ -109,6 +153,8 @@
         L.live++;
         const lag = end - v.currentTime;
         L.lag = Math.round(lag * 10) / 10;
+        // rough delay behind the streamer: age of the newest listed video plus the buffer still to play
+        if (L.edgeTime) L.estDelay = Math.round(((Date.now() - L.edgeTime) / 1000 + lag) * 10) / 10;
         let rate = 1;
         if (lag > 15) { v.currentTime = end - L.target; L.seeks++; log('jumped to live, was', L.lag, 's behind'); }
         else if (lag > L.target + 3) rate = 1.08;
