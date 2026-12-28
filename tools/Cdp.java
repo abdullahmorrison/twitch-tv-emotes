@@ -20,6 +20,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  *      (adds the script to run before page scripts, reloads the page, waits, prints a status report)
  *   java tools/Cdp.java <ws-debugger-url> latency
  *      (how the page plays video and how far behind live it is)
+ *   java tools/Cdp.java <ws-debugger-url> watch
+ *      (watch-time ranking and which Twitch API calls were seen / sorted)
  *   java tools/Cdp.java <ws-debugger-url> status
  *      (prints the status report only, e.g. for a debug build that already carries the script)
  */
@@ -62,6 +64,8 @@ public class Cdp {
 
         if (a[1].equals("eval")) {
             System.out.println(call(ws, "Runtime.evaluate", "{\"expression\":" + q(a[2]) + ",\"returnByValue\":true,\"awaitPromise\":true}"));
+        } else if (a[1].equals("watch")) {
+            System.out.println("watch: " + call(ws, "Runtime.evaluate", "{\"expression\":" + q("JSON.stringify({href: location.href, watch: window.__tveWatch || null})") + ",\"returnByValue\":true}"));
         } else if (a[1].equals("latency")) {
             System.out.println("latency: " + call(ws, "Runtime.evaluate", "{\"expression\":" + q(LATENCY) + ",\"returnByValue\":true}"));
         } else if (a[1].equals("status")) {

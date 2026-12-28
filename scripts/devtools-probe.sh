@@ -5,6 +5,7 @@
 #   scripts/devtools-probe.sh <tv-ip>:5555 --inject   # run web/inject.js in it for 40s and report
 #   scripts/devtools-probe.sh <tv-ip>:5555 --status   # report on an installed debug build (TVE_DEBUG=1)
 #   scripts/devtools-probe.sh <tv-ip>:5555 --latency  # how a debug build plays video and how far behind live it is
+#   scripts/devtools-probe.sh <tv-ip>:5555 --watch    # watch-time ranking and which API calls got sorted
 # The script lasts only until the Twitch app is closed. Nothing on the TV is changed.
 source "$(dirname "$0")/common.sh"
 set +o pipefail
@@ -30,5 +31,6 @@ case "$MODE" in
   --inject) java "$ROOT/tools/Cdp.java" "$ws" inject "$ROOT/web/inject.js" 40 ;;
   --status) java "$ROOT/tools/Cdp.java" "$ws" status ;;
   --latency) java "$ROOT/tools/Cdp.java" "$ws" latency ;;
+  --watch) java "$ROOT/tools/Cdp.java" "$ws" watch ;;
   *) die "unknown option $MODE" ;;
 esac
