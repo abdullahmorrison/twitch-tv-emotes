@@ -76,7 +76,8 @@
           const live = obj.filter(isLiveItem).length >= Math.ceil(obj.length * 0.8);
           const search = /search/i.test(op) || path.some((k) => /search/i.test(k));
           const sortIt = followCtx || (live && !search);
-          if (W.lists.length < 16) W.lists.push({ op, path: path.join('.'), n: obj.length, follow: followCtx, live, sorted: false, first: logins.slice(0, 3) });
+          const entry = W.lists.length < 16 ? { op, path: path.join('.'), n: obj.length, follow: followCtx, live, sorted: false, first: logins.slice(0, 3) } : null;
+          if (entry) W.lists.push(entry);
           if (!sortIt) return;
           const d = load(), now = Date.now();
           const keyed = obj.map((el, i) => ({ el, i, sc: score(d[logins[i]], now) }));
@@ -84,8 +85,8 @@
             keyed.sort((a, b) => (b.sc - a.sc) || (a.i - b.i));
             for (let i = 0; i < obj.length; i++) obj[i] = keyed[i].el;
             W.sortedLists++;
-            const last = W.lists[W.lists.length - 1];
-            if (last && last.path === path.join('.')) { last.sorted = true; last.firstAfter = obj.slice(0, 3).map(loginOf); }
+            // only mark the entry recorded for this very list; once 16 are recorded, later lists aren't recorded
+            if (entry) { entry.sorted = true; entry.firstAfter = obj.slice(0, 3).map(loginOf); }
           }
           return;
         }
@@ -171,7 +172,8 @@
   setInterval(() => {
     try {
       const d = load(), now = Date.now();
-      W.top = Object.keys(d).map((l) => [l, Math.round(score(d[l], now) / 6) / 10]) // minutes, one decimal.sort((a, b) => b[1] - a[1]).slice(0, 10);
+      // minutes, one decimal, most watched first
+      W.top = Object.keys(d).map((l) => [l, Math.round(score(d[l], now) / 6) / 10]).sort((a, b) => b[1] - a[1]).slice(0, 10);
     } catch (_) {}
   }, 30000);
   log('started');
