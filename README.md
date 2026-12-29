@@ -31,6 +31,7 @@ emote words in new text for images.
 | Emote list cache + re-scan of messages already on screen | added after the first install, to cut the start-up delay |
 | Lower stream delay (`web/lowlatency.js`): asks for Twitch's low-latency stream (`fast_bread=true`), turns Twitch's prefetch segments into normal segments for the TV's hls.js player, and speeds a live `<video>` up by up to 8% (or jumps ahead) when it drifts behind | first version on the TV Dec 28 2026 (no visible change: player is hls.js, which ignores prefetch segments); prefetch rewrite added after that |
 | Most-watched order (`web/watchorder.js`): counts watch time per channel on the TV (30-day half-life) and sorts followed live lists and Home-tab live rows (not search) in Twitch's API responses most-watched first | followed list confirmed working on the TV Dec 28 2026; Home rows added after |
+| Keep the picture sharp: trims the stream's quality list to 720p and up, because prefetch segments made the player drop to 284x160 on the TV (Dec 28 2026) | written Dec 29 2026, tested in a simulated page; not yet on the TV |
 | Native emote engine (`mod/` minus `api/Web.java`) and smali patch path | kept for a version that renders chat natively |
 
 ## Build (on the machine that can reach the TV over adb)

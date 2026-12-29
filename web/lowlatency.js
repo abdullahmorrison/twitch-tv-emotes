@@ -9,6 +9,8 @@
  *   3. lets the player use Twitch's "prefetch" segments. The TV app plays with hls.js, which ignores
  *      Twitch's #EXT-X-TWITCH-PREFETCH lines, so it always waits for segments the phone and PC players
  *      already fetch. Those lines are rewritten into normal segments in each media playlist;
+ *      Because that makes the player think the network is slow, the stream's list of qualities is also
+ *      trimmed to 720p and up, so the picture stays sharp;
  *   4. if a <video> falls behind the newest video it has downloaded, plays slightly faster (up to 8%)
  *      until it catches up, or jumps ahead if it is far behind. After a stall it keeps a bigger cushion.
  * Live streams only: videos with a known end (VODs, clips) are never sped up.
@@ -66,11 +68,16 @@
     } catch (_) {}
     const p = origFetch.call(this, input, init);
     try {
-      if (url && MEDIA_PLAYLIST.test(url)) {
-        return p.then((res) => res.clone().text().then((t) => {
-          const out = rewritePlaylist(t);
-          return out === t ? res : new Response(out, { status: res.status, statusText: res.statusText, headers: res.headers });
-        }).catch(() => res));
+      const rw = url && MEDIA_PLAYLIST.test(url) ? rewritePlaylist : url && USHER.test(url) ? keepGoodQuality : null;
+      if (rw) {
+        return p.then((res) => {
+          try {
+            return res.clone().text().then((t) => {
+              const out = rw(t);
+              return out === t ? res : new Response(out, { status: res.status, statusText: res.statusText, headers: res.headers });
+            }).catch(() => res);
+          } catch (_) { return res; }
+        });
       }
     } catch (_) {}
     return p;
@@ -80,7 +87,8 @@
     const args = Array.prototype.slice.call(arguments);
     try {
       args[1] = patchUrl(String(u), 'xhr');
-      if (MEDIA_PLAYLIST.test(String(u))) rewriteResponses(this);
+      if (MEDIA_PLAYLIST.test(String(u))) rewriteResponses(this, rewritePlaylist);
+      else if (USHER.test(String(u))) rewriteResponses(this, keepGoodQuality);
     } catch (_) {}
     return origOpen.apply(this, args);
   };
@@ -112,12 +120,40 @@
     if (added) { L.prefetchAdded += added; if (L.prefetchAdded === added) log('using prefetch segments'); }
     return out.join('\n');
   }
-  function rewriteResponses(xhr) {
+  // ---- 3b. keep the picture sharp -------------------------------------------------
+  // Prefetch segments arrive while they are still being encoded, so the player measures them as a slow
+  // download and drops to its lowest quality (seen on the TV: 284x160). The stream's list of qualities
+  // is trimmed to 720p and up, so the player can only choose between sharp ones.
+  const MIN_HEIGHT = 720;
+  function keepGoodQuality(text) {
+    if (typeof text !== 'string' || text.indexOf('#EXT-X-STREAM-INF') === -1) return text;
+    const lines = text.split('\n');
+    const variants = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (!lines[i].startsWith('#EXT-X-STREAM-INF')) continue;
+      const m = lines[i].match(/RESOLUTION=\d+x(\d+)/);
+      let j = i + 1; while (j < lines.length && lines[j].startsWith('#')) j++;
+      // Twitch puts each variant's #EXT-X-MEDIA video line right before it; drop that with the variant
+      const g = lines[i].match(/VIDEO="([^"]+)"/);
+      const prev = lines[i - 1] || '';
+      const start = g && prev.startsWith('#EXT-X-MEDIA') && prev.indexOf('GROUP-ID="' + g[1] + '"') !== -1 ? i - 1 : i;
+      variants.push({ start, end: j, height: m ? +m[1] : 0 });
+    }
+    const good = variants.filter((v) => v.height >= MIN_HEIGHT);
+    L.qualities = variants.map((v) => v.height);
+    if (!good.length || good.length === variants.length) return text; // nothing to trim, or nothing sharp offered
+    const drop = new Set();
+    variants.forEach((v) => { if (v.height < MIN_HEIGHT) for (let k = v.start; k <= v.end; k++) drop.add(k); });
+    L.qualitiesKept = good.map((v) => v.height);
+    return lines.filter((_, k) => !drop.has(k)).join('\n');
+  }
+
+  function rewriteResponses(xhr, rewrite) {
     const proto = XMLHttpRequest.prototype;
     const rt = Object.getOwnPropertyDescriptor(proto, 'responseText');
     const r = Object.getOwnPropertyDescriptor(proto, 'response');
     let cacheIn = null, cacheOut = null;
-    const conv = (v) => { if (v !== cacheIn) { cacheIn = v; cacheOut = rewritePlaylist(v); } return cacheOut; };
+    const conv = (v) => { if (v !== cacheIn) { cacheIn = v; cacheOut = rewrite(v); } return cacheOut; };
     if (rt && rt.get) Object.defineProperty(xhr, 'responseText', { configurable: true, get() { return conv(rt.get.call(this)); } });
     if (r && r.get) Object.defineProperty(xhr, 'response', { configurable: true, get() {
       const v = r.get.call(this); return typeof v === 'string' ? conv(v) : v; } });

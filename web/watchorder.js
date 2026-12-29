@@ -85,7 +85,7 @@
             for (let i = 0; i < obj.length; i++) obj[i] = keyed[i].el;
             W.sortedLists++;
             const last = W.lists[W.lists.length - 1];
-            if (last && last.path === path.join('.')) last.sorted = true;
+            if (last && last.path === path.join('.')) { last.sorted = true; last.firstAfter = obj.slice(0, 3).map(loginOf); }
           }
           return;
         }
@@ -156,10 +156,14 @@
       const url = typeof input === 'string' ? input : input && input.url;
       if (!url || !GQL.test(url)) return p;
       const ops = opNames(init && init.body);
-      return p.then((res) => res.clone().text().then((t) => {
-        const out = reorder(t, ops);
-        return out === t ? res : new Response(out, { status: res.status, statusText: res.statusText, headers: res.headers });
-      }).catch(() => res));
+      return p.then((res) => {
+        try {
+          return res.clone().text().then((t) => {
+            const out = reorder(t, ops);
+            return out === t ? res : new Response(out, { status: res.status, statusText: res.statusText, headers: res.headers });
+          }).catch(() => res);
+        } catch (_) { return res; }
+      });
     } catch (_) { return p; }
   };
 
@@ -167,7 +171,7 @@
   setInterval(() => {
     try {
       const d = load(), now = Date.now();
-      W.top = Object.keys(d).map((l) => [l, Math.round(score(d[l], now) / 60)]).sort((a, b) => b[1] - a[1]).slice(0, 10);
+      W.top = Object.keys(d).map((l) => [l, Math.round(score(d[l], now) / 6) / 10]) // minutes, one decimal.sort((a, b) => b[1] - a[1]).slice(0, 10);
     } catch (_) {}
   }, 30000);
   log('started');
